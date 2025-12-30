@@ -56,29 +56,54 @@ class Program
             });
             Console.WriteLine("📸 Screenshot taken: before-login.png");
 
-            // Click Login
-            Console.WriteLine("🔐 Submitting login...");
+            // Click the Login button
+            Console.WriteLine("🔐 Clicking login button...");
             await page.ClickAsync("#btnLogin");
 
-            // Wait for navigation / dashboard
-            await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            // Wait for response
+            await Task.Delay(3000);
 
-            // Add small delay to ensure page is fully loaded
-            await Task.Delay(2000);
+            // Check if Force Login button appeared (becomes visible when already logged in elsewhere)
+            var forceLoginButton = await page.QuerySelectorAsync("#btnForceLogin");
 
-            // Check if login was successful
+            if (forceLoginButton != null)
+            {
+                // Check if it's visible (not display:none)
+                var isVisible = await forceLoginButton.IsVisibleAsync();
+
+                if (isVisible)
+                {
+                    Console.WriteLine("⚠️ Already logged in elsewhere - Force Login required");
+
+                    // Take screenshot showing the force login prompt
+                    await page.ScreenshotAsync(new()
+                    {
+                        Path = "force-login-required.png",
+                        FullPage = true
+                    });
+                    Console.WriteLine("📸 Screenshot taken: force-login-required.png");
+
+                    // Click Force Login to proceed
+                    Console.WriteLine("🔓 Clicking Force Login button...");
+                    await page.ClickAsync("#btnForceLogin");
+
+                    // Wait for force login to complete
+                    await Task.Delay(3000);
+                    await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                    Console.WriteLine("✅ Force Login clicked successfully");
+                }
+            }
+            else
+            {
+                Console.WriteLine("✅ No force login needed - proceeding normally");
+                await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            }
+
+            // Get final URL
             var currentUrl = page.Url;
             Console.WriteLine($"📍 Current URL: {currentUrl}");
 
-            // Optional: Check for error messages
-            var errorElement = await page.QuerySelectorAsync(".error-message, .alert-danger, #lblErrorMsg");
-            if (errorElement != null)
-            {
-                var errorText = await errorElement.InnerTextAsync();
-                Console.WriteLine($"⚠️ Possible error: {errorText}");
-            }
-
-            // Take screenshot after login
+            // Take final screenshot
             await page.ScreenshotAsync(new()
             {
                 Path = "after-login.png",
@@ -86,15 +111,29 @@ class Program
             });
             Console.WriteLine("📸 Screenshot taken: after-login.png");
 
-            // Check if we're still on login page (login failed)
+            // Verify we're not still on login page
             if (currentUrl.Contains("/Login/", StringComparison.OrdinalIgnoreCase))
             {
-                Console.WriteLine("⚠️ Warning: Still on login page. Login may have failed.");
+                Console.WriteLine("❌ Login failed: Still on login page");
+
+                // Check for error messages
+                var errorElements = await page.QuerySelectorAllAsync(".error-message, .alert-danger, .bg-danger");
+                foreach (var errorElement in errorElements)
+                {
+                    var isVisible = await errorElement.IsVisibleAsync();
+                    if (isVisible)
+                    {
+                        var errorText = await errorElement.InnerTextAsync();
+                        Console.WriteLine($"⚠️ Error: {errorText.Trim()}");
+                    }
+                }
+
+                Environment.Exit(1);
             }
             else
             {
-                Console.WriteLine("✅ Login submitted successfully!");
-                Console.WriteLine($"✅ Redirected to: {currentUrl}");
+                Console.WriteLine("✅ Login successful!");
+                Console.WriteLine($"✅ Dashboard URL: {currentUrl}");
             }
 
             Console.WriteLine($"⏰ Completed at: {DateTime.Now:yyyy-MM-dd HH:mm:ss} UTC");
