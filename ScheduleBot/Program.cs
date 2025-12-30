@@ -7,18 +7,24 @@ class Program
     {
         try
         {
-            Console.WriteLine("🚀 Starting EazeWork login bot... (Version 3.0 - Attendance Calendar Check)");
+            Console.WriteLine("🚀 Starting EazeWork login bot... (Version 3.1 - Attendance Calendar Check)");
 
             // Read secrets
             var corpUrl = Environment.GetEnvironmentVariable("CORP_URL");
             var username = Environment.GetEnvironmentVariable("LOGIN_USER");
             var password = Environment.GetEnvironmentVariable("LOGIN_PASS");
-            var employeeCode = Environment.GetEnvironmentVariable("EMPLOYEE_CODE") ?? "CC0358";
+            var employeeCode = Environment.GetEnvironmentVariable("EMPLOYEE_CODE");
 
             // Validate secrets
             if (string.IsNullOrEmpty(corpUrl) || string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
             {
-                Console.WriteLine("❌ Missing required environment variables!");
+                Console.WriteLine("❌ Missing required environment variables (CORP_URL, LOGIN_USER, LOGIN_PASS)!");
+                Environment.Exit(1);
+            }
+
+            if (string.IsNullOrEmpty(employeeCode))
+            {
+                Console.WriteLine("❌ Missing required environment variable: EMPLOYEE_CODE");
                 Environment.Exit(1);
             }
 
@@ -283,176 +289,175 @@ class Program
     }
 
     static async Task<bool> CheckAttendanceCalendar(IPage page, string employeeCode)
-{
-    try
     {
-        // Get today's date in IST
-        var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
-        var todayIST = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, istTimeZone);
-        var todayDay = todayIST.Day;
-        
-        Console.WriteLine($"📅 Today's date (IST): {todayIST:dd/MM/yyyy} - Day: {todayDay}");
-
-        // Find the attendance table
-        var attendanceTable = await page.QuerySelectorAsync("#ctl00_ctl00_ctl00_ContentPlace_ContentPlace_MainPageContent_ewTeamLeaveCal_gv_emp_rpt");
-        
-        if (attendanceTable == null)
+        try
         {
-            Console.WriteLine("⚠️ Attendance calendar table not found");
-            return true;
-        }
+            // Get today's date in IST
+            var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
+            var todayIST = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, istTimeZone);
+            var todayDay = todayIST.Day;
 
-        // The table structure has header rows in tbody, not thead
-        var tbody = await attendanceTable.QuerySelectorAsync("tbody");
-        if (tbody == null)
-        {
-            Console.WriteLine("⚠️ Table body not found");
-            return true;
-        }
+            Console.WriteLine($"📅 Today's date (IST): {todayIST:dd/MM/yyyy} - Day: {todayDay}");
 
-        // Find the header row with day numbers (second row with class HeaderStyle)
-        var allRows = await tbody.QuerySelectorAllAsync("tr");
-        Console.WriteLine($"🔍 Found {allRows.Count} total rows in tbody");
+            // Find the attendance table
+            var attendanceTable = await page.QuerySelectorAsync("#ctl00_ctl00_ctl00_ContentPlace_ContentPlace_MainPageContent_ewTeamLeaveCal_gv_emp_rpt");
 
-        IElementHandle? dayHeaderRow = null;
-        
-        foreach (var row in allRows)
-        {
-            var className = await row.GetAttributeAsync("class");
-            if (className != null && className.Contains("HeaderStyle"))
+            if (attendanceTable == null)
             {
-                // Check if this row has the employee name span or day numbers
-                var firstTh = await row.QuerySelectorAsync("th span");
-                if (firstTh != null)
+                Console.WriteLine("⚠️ Attendance calendar table not found");
+                return true;
+            }
+
+            // The table structure has header rows in tbody, not thead
+            var tbody = await attendanceTable.QuerySelectorAsync("tbody");
+            if (tbody == null)
+            {
+                Console.WriteLine("⚠️ Table body not found");
+                return true;
+            }
+
+            // Find the header row with day numbers (second row with class HeaderStyle)
+            var allRows = await tbody.QuerySelectorAllAsync("tr");
+            Console.WriteLine($"🔍 Found {allRows.Count} total rows in tbody");
+
+            IElementHandle? dayHeaderRow = null;
+
+            foreach (var row in allRows)
+            {
+                var className = await row.GetAttributeAsync("class");
+                if (className != null && className.Contains("HeaderStyle"))
                 {
-                    var text = await firstTh.InnerTextAsync();
-                    var spanId = await firstTh.GetAttributeAsync("id");
-                    Console.WriteLine($"🔍 HeaderStyle row found - First cell: '{text.Trim()}' (ID: {spanId})");
-                    
-                    // We want the row with lbl_emp_name (which has day numbers after it)
-                    if (spanId != null && spanId.Contains("lbl_emp_name"))
+                    // Check if this row has the employee name span or day numbers
+                    var firstTh = await row.QuerySelectorAsync("th span");
+                    if (firstTh != null)
                     {
-                        dayHeaderRow = row;
-                        Console.WriteLine($"✅ Found day header row");
+                        var text = await firstTh.InnerTextAsync();
+                        var spanId = await firstTh.GetAttributeAsync("id");
+                        Console.WriteLine($"🔍 HeaderStyle row found - First cell: '{text.Trim()}' (ID: {spanId})");
+
+                        // We want the row with lbl_emp_name (which has day numbers after it)
+                        if (spanId != null && spanId.Contains("lbl_emp_name"))
+                        {
+                            dayHeaderRow = row;
+                            Console.WriteLine($"✅ Found day header row");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (dayHeaderRow == null)
+            {
+                Console.WriteLine("⚠️ Day header row not found");
+                return true;
+            }
+
+            // Get all header cells
+            var headerCells = await dayHeaderRow.QuerySelectorAllAsync("th");
+            Console.WriteLine($"🔍 Found {headerCells.Count} header cells");
+
+            int todayColumnIndex = -1;
+
+            // First cell (index 0) is "Employee Name", day numbers start from index 1
+            for (int i = 1; i < headerCells.Count; i++)
+            {
+                var headerSpan = await headerCells[i].QuerySelectorAsync("span");
+                if (headerSpan != null)
+                {
+                    var headerText = await headerSpan.InnerTextAsync();
+                    var spanId = await headerSpan.GetAttributeAsync("id");
+                    Console.WriteLine($"🔍 Header cell {i}: '{headerText.Trim()}' (ID: {spanId})");
+
+                    if (int.TryParse(headerText.Trim(), out int dayNumber))
+                    {
+                        if (dayNumber == todayDay)
+                        {
+                            todayColumnIndex = i;
+                            Console.WriteLine($"✅ Found today's column at header index {i} (Day {dayNumber})");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (todayColumnIndex == -1)
+            {
+                Console.WriteLine($"⚠️ Today's date column ({todayDay}) not found in calendar");
+                return true;
+            }
+
+            // Now find employee rows (RowStyle class)
+            var employeeRows = await tbody.QuerySelectorAllAsync("tr.RowStyle");
+            Console.WriteLine($"🔍 Found {employeeRows.Count} employee rows");
+
+            // Find the row for our employee
+            IElementHandle? employeeRow = null;
+            foreach (var row in employeeRows)
+            {
+                var nameCell = await row.QuerySelectorAsync("td:first-child span");
+                if (nameCell != null)
+                {
+                    var nameText = await nameCell.GetAttributeAsync("title");
+                    if (nameText != null && nameText.Contains(employeeCode, StringComparison.OrdinalIgnoreCase))
+                    {
+                        employeeRow = row;
+                        Console.WriteLine($"✅ Found employee row: {nameText}");
                         break;
                     }
                 }
             }
-        }
 
-        if (dayHeaderRow == null)
-        {
-            Console.WriteLine("⚠️ Day header row not found");
-            return true;
-        }
-
-        // Get all header cells
-        var headerCells = await dayHeaderRow.QuerySelectorAllAsync("th");
-        Console.WriteLine($"🔍 Found {headerCells.Count} header cells");
-        
-        int todayColumnIndex = -1;
-
-        // First cell (index 0) is "Employee Name", day numbers start from index 1
-        for (int i = 1; i < headerCells.Count; i++)
-        {
-            var headerSpan = await headerCells[i].QuerySelectorAsync("span");
-            if (headerSpan != null)
+            if (employeeRow == null)
             {
-                var headerText = await headerSpan.InnerTextAsync();
-                var spanId = await headerSpan.GetAttributeAsync("id");
-                Console.WriteLine($"🔍 Header cell {i}: '{headerText.Trim()}' (ID: {spanId})");
-                
-                if (int.TryParse(headerText.Trim(), out int dayNumber))
-                {
-                    if (dayNumber == todayDay)
-                    {
-                        todayColumnIndex = i;
-                        Console.WriteLine($"✅ Found today's column at header index {i} (Day {dayNumber})");
-                        break;
-                    }
-                }
+                Console.WriteLine($"❌ Employee with code {employeeCode} not found in calendar");
+                throw new Exception($"Employee code '{employeeCode}' not found in attendance calendar");
+            }
+
+            // Get all cells in the employee row
+            var employeeCells = await employeeRow.QuerySelectorAllAsync("td");
+            Console.WriteLine($"🔍 Employee row has {employeeCells.Count} cells");
+
+            if (todayColumnIndex >= employeeCells.Count)
+            {
+                Console.WriteLine($"⚠️ Column index {todayColumnIndex} out of range (have {employeeCells.Count} cells)");
+                return true;
+            }
+
+            // Get the cell for today
+            var todayCell = employeeCells[todayColumnIndex];
+            var todayCellSpan = await todayCell.QuerySelectorAsync("span");
+
+            if (todayCellSpan == null)
+            {
+                Console.WriteLine("⚠️ Today's cell span not found");
+                return true;
+            }
+
+            // Get the style attribute and title
+            var style = await todayCellSpan.GetAttributeAsync("style");
+            var title = await todayCellSpan.GetAttributeAsync("title");
+
+            Console.WriteLine($"📊 Today's cell - Style: {style}");
+            Console.WriteLine($"📊 Today's cell - Title: {title}");
+
+            // Check if background color is #B2B2B2 (Future - should record in)
+            if (style != null && style.Contains("background-color:#B2B2B2", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("✅ Cell color is #B2B2B2 (Future) - Should record in-time");
+                return true;
+            }
+            else
+            {
+                Console.WriteLine($"🚫 Cell color is NOT #B2B2B2 - Status: {title ?? "Unknown"}");
+                Console.WriteLine("⏭️ Skipping record in-time (holiday, weekly off, or already marked)");
+                return false;
             }
         }
-
-        if (todayColumnIndex == -1)
+        catch (Exception ex)
         {
-            Console.WriteLine($"⚠️ Today's date column ({todayDay}) not found in calendar");
-            return true;
-        }
-
-        // Now find employee rows (RowStyle class)
-        var employeeRows = await tbody.QuerySelectorAllAsync("tr.RowStyle");
-        Console.WriteLine($"🔍 Found {employeeRows.Count} employee rows");
-
-        // Find the row for our employee
-        IElementHandle? employeeRow = null;
-        foreach (var row in employeeRows)
-        {
-            var nameCell = await row.QuerySelectorAsync("td:first-child span");
-            if (nameCell != null)
-            {
-                var nameText = await nameCell.GetAttributeAsync("title");
-                if (nameText != null && nameText.Contains(employeeCode, StringComparison.OrdinalIgnoreCase))
-                {
-                    employeeRow = row;
-                    Console.WriteLine($"✅ Found employee row: {nameText}");
-                    break;
-                }
-            }
-        }
-
-        if (employeeRow == null)
-        {
-            Console.WriteLine($"⚠️ Employee with code {employeeCode} not found in calendar");
-            return true;
-        }
-
-        // Get all cells in the employee row
-        var employeeCells = await employeeRow.QuerySelectorAllAsync("td");
-        Console.WriteLine($"🔍 Employee row has {employeeCells.Count} cells");
-        
-        if (todayColumnIndex >= employeeCells.Count)
-        {
-            Console.WriteLine($"⚠️ Column index {todayColumnIndex} out of range (have {employeeCells.Count} cells)");
-            return true;
-        }
-
-        // Get the cell for today
-        var todayCell = employeeCells[todayColumnIndex];
-        var todayCellSpan = await todayCell.QuerySelectorAsync("span");
-        
-        if (todayCellSpan == null)
-        {
-            Console.WriteLine("⚠️ Today's cell span not found");
-            return true;
-        }
-
-        // Get the style attribute and title
-        var style = await todayCellSpan.GetAttributeAsync("style");
-        var title = await todayCellSpan.GetAttributeAsync("title");
-        
-        Console.WriteLine($"📊 Today's cell - Style: {style}");
-        Console.WriteLine($"📊 Today's cell - Title: {title}");
-
-        // Check if background color is #B2B2B2 (Future - should record in)
-        if (style != null && style.Contains("background-color:#B2B2B2", StringComparison.OrdinalIgnoreCase))
-        {
-            Console.WriteLine("✅ Cell color is #B2B2B2 (Future) - Should record in-time");
-            return true;
-        }
-        else
-        {
-            Console.WriteLine($"🚫 Cell color is NOT #B2B2B2 - Status: {title ?? "Unknown"}");
-            Console.WriteLine("⏭️ Skipping record in-time (holiday, weekly off, or already marked)");
-            return false;
+            Console.WriteLine($"⚠️ Error checking attendance calendar: {ex.Message}");
+            Console.WriteLine($"Stack trace: {ex.StackTrace}");
+            throw; // Re-throw the exception to stop execution
         }
     }
-    catch (Exception ex)
-    {
-        Console.WriteLine($"⚠️ Error checking attendance calendar: {ex.Message}");
-        Console.WriteLine($"Stack trace: {ex.StackTrace}");
-        // If we can't check the calendar, proceed with record in to be safe
-        return true;
-    }
-}
 }
