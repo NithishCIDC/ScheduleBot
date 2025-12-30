@@ -1,4 +1,5 @@
 using Microsoft.Playwright;
+using System.Globalization;
 
 class Program
 {
@@ -6,7 +7,7 @@ class Program
     {
         try
         {
-            Console.WriteLine("🚀 Starting EazeWork login bot... (Version 2.1 - Force Login Fix)");
+            Console.WriteLine("🚀 Starting EazeWork login bot... (Version 2.2 - Holiday Check)");
             
             // Read secrets
             var corpUrl = Environment.GetEnvironmentVariable("CORP_URL");
@@ -185,6 +186,17 @@ class Program
             // Wait for page to fully load
             await Task.Delay(2000);
 
+            // Check for company holiday before recording in-time
+            Console.WriteLine("🗓️ Checking for company holidays...");
+            bool isHoliday = await CheckIfTodayIsHoliday(page);
+
+            if (isHoliday)
+            {
+                Console.WriteLine("🎉 Today is a company holiday - skipping 'Record In-Time'");
+                Console.WriteLine($"⏰ Completed at: {DateTime.Now:yyyy-MM-dd HH:mm:ss} UTC");
+                return; // Exit successfully without recording in-time
+            }
+
             // Check if "Record In-Time" button is visible
             Console.WriteLine("🔍 Checking for 'Record In-Time' button...");
             var recordInButton = await page.QuerySelectorAsync("#btnMarkIn");
@@ -240,6 +252,74 @@ class Program
             
             // Exit with error code
             Environment.Exit(1);
+        }
+    }
+
+    static async Task<bool> CheckIfTodayIsHoliday(IPage page)
+    {
+        try
+        {
+            // Get today's date in IST
+            var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
+            var todayIST = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, istTimeZone);
+            var todayDateString = todayIST.ToString("dd/MM/yyyy");
+            
+            Console.WriteLine($"📅 Today's date (IST): {todayDateString}");
+
+            // Look for the holiday table
+            var holidayTable = await page.QuerySelectorAsync("table.table-striped tbody");
+            
+            if (holidayTable == null)
+            {
+                Console.WriteLine("⚠️ Holiday table not found on page");
+                return false;
+            }
+
+            // Get the first row (active holiday)
+            var firstRow = await holidayTable.QuerySelectorAsync("tr.DataRow[data-active='active']");
+            
+            if (firstRow == null)
+            {
+                Console.WriteLine("ℹ️ No active holiday row found");
+                return false;
+            }
+
+            // Get the date cell (second td)
+            var dateCells = await firstRow.QuerySelectorAllAsync("td");
+            
+            if (dateCells.Count < 2)
+            {
+                Console.WriteLine("⚠️ Holiday row doesn't have enough columns");
+                return false;
+            }
+
+            var dateCell = dateCells[1];
+            var holidayDateText = await dateCell.InnerTextAsync();
+            holidayDateText = holidayDateText.Trim();
+            
+            Console.WriteLine($"📅 Active holiday date: {holidayDateText}");
+
+            // Get holiday name from first cell
+            var holidayNameCell = dateCells[0];
+            var holidayName = await holidayNameCell.InnerTextAsync();
+            holidayName = holidayName.Trim();
+
+            if (holidayDateText == todayDateString)
+            {
+                Console.WriteLine($"🎊 Match! Today is a holiday: {holidayName}");
+                return true;
+            }
+            else
+            {
+                Console.WriteLine($"✅ Today is not a holiday (next holiday: {holidayName} on {holidayDateText})");
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"⚠️ Error checking holiday: {ex.Message}");
+            // If we can't check holidays, assume it's not a holiday and proceed
+            return false;
         }
     }
 }
