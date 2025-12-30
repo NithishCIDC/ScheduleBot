@@ -6,7 +6,7 @@ class Program
     {
         try
         {
-            Console.WriteLine("🚀 Starting EazeWork login bot...");
+            Console.WriteLine("🚀 Starting EazeWork login bot... (Version 2.0 - Force Login Handler)");
 
             // Read secrets
             var corpUrl = Environment.GetEnvironmentVariable("CORP_URL");
@@ -61,7 +61,7 @@ class Program
             await page.ClickAsync("#btnLogin");
 
             // Wait for response
-            Console.WriteLine("⏳ Waiting for server response...");
+            Console.WriteLine("⏳ Waiting for server response (4 seconds)...");
             await Task.Delay(4000);
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
@@ -87,11 +87,14 @@ class Program
 
                 if (forceLoginButton != null)
                 {
+                    Console.WriteLine("🔍 Force Login button found in DOM");
+
                     var isVisible = await forceLoginButton.IsVisibleAsync();
+                    Console.WriteLine($"🔍 Force Login button visible: {isVisible}");
 
                     if (isVisible)
                     {
-                        Console.WriteLine("✅ Force Login button is visible");
+                        Console.WriteLine("✅ Force Login button is visible - proceeding to click");
 
                         // Take screenshot before force login
                         await page.ScreenshotAsync(new()
@@ -106,6 +109,7 @@ class Program
                         await page.ClickAsync("#btnForceLogin");
 
                         // Wait for force login to complete
+                        Console.WriteLine("⏳ Waiting for force login to complete (4 seconds)...");
                         await Task.Delay(4000);
                         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
@@ -117,18 +121,26 @@ class Program
                     }
                     else
                     {
-                        Console.WriteLine("❌ Force Login button exists but is not visible");
+                        Console.WriteLine("❌ Force Login button exists but is NOT visible");
+
+                        // Try to get the style attribute
+                        var style = await forceLoginButton.GetAttributeAsync("style");
+                        Console.WriteLine($"🔍 Button style attribute: {style}");
 
                         // Check for other error messages
                         var pageText = await page.TextContentAsync("body");
-                        Console.WriteLine($"📄 Page content preview: {pageText?.Substring(0, Math.Min(500, pageText.Length ?? 0))}");
+                        if (pageText != null)
+                        {
+                            var previewLength = Math.Min(500, pageText.Length);
+                            Console.WriteLine($"📄 Page content preview: {pageText.Substring(0, previewLength)}");
+                        }
 
                         throw new Exception("Login failed: Force Login button not visible");
                     }
                 }
                 else
                 {
-                    Console.WriteLine("❌ No Force Login button found");
+                    Console.WriteLine("❌ No Force Login button found in DOM");
 
                     // Check for error messages on the page
                     var errorElements = await page.QuerySelectorAllAsync(".error-message, .alert-danger, .bg-danger, .text-danger");
@@ -141,12 +153,12 @@ class Program
                         {
                             var errorText = await errorElement.InnerTextAsync();
                             errorMessages.Add(errorText.Trim());
+                            Console.WriteLine($"⚠️ Found error: {errorText.Trim()}");
                         }
                     }
 
                     if (errorMessages.Any())
                     {
-                        Console.WriteLine($"⚠️ Error messages found: {string.Join(" | ", errorMessages)}");
                         throw new Exception($"Login failed with errors: {string.Join(", ", errorMessages)}");
                     }
                     else
