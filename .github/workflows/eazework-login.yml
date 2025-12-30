@@ -1,7 +1,8 @@
 name: EazeWork Scheduled Login
 on:
   schedule:
-    - cron: '0 2 * * *'
+    # Runs at 4:20 AM UTC (9:50 AM IST)
+    - cron: '20 4 * * *'
   workflow_dispatch:
 jobs:
   run-login:
@@ -21,6 +22,11 @@ jobs:
         run: |
           cd ScheduleBot
           pwsh bin/Release/net10.0/playwright.ps1 install
+      - name: Random delay (0-5 minutes)
+        run: |
+          RANDOM_SECONDS=$((RANDOM % 300))
+          echo "⏳ Waiting for $RANDOM_SECONDS seconds ($(($RANDOM_SECONDS / 60))m $(($RANDOM_SECONDS % 60))s) before login..."
+          sleep $RANDOM_SECONDS
       - name: Run Playwright login
         env:
           CORP_URL: ${{ secrets.CORP_URL }}
@@ -28,7 +34,7 @@ jobs:
           LOGIN_PASS: ${{ secrets.LOGIN_PASS }}
         run: dotnet run --project ScheduleBot/ScheduleBot.csproj --configuration Release
       - name: Upload screenshots
-        if: always()  # Run even if previous step fails
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: login-screenshots-${{ github.run_number }}
