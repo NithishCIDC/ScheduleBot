@@ -7,12 +7,13 @@ class Program
     {
         try
         {
-            Console.WriteLine("🚀 Starting EazeWork login bot... (Version 2.2 - Holiday Check)");
-            
+            Console.WriteLine("🚀 Starting EazeWork login bot... (Version 3.0 - Attendance Calendar Check)");
+
             // Read secrets
             var corpUrl = Environment.GetEnvironmentVariable("CORP_URL");
             var username = Environment.GetEnvironmentVariable("LOGIN_USER");
             var password = Environment.GetEnvironmentVariable("LOGIN_PASS");
+            var employeeCode = Environment.GetEnvironmentVariable("EMPLOYEE_CODE") ?? "CC0358";
 
             // Validate secrets
             if (string.IsNullOrEmpty(corpUrl) || string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
@@ -23,6 +24,7 @@ class Program
 
             Console.WriteLine($"📍 Corp URL: {corpUrl}");
             Console.WriteLine($"👤 Username: {username?.Substring(0, Math.Min(3, username.Length))}***");
+            Console.WriteLine($"🆔 Employee Code: {employeeCode}");
 
             using var playwright = await Playwright.CreateAsync();
             Console.WriteLine("✅ Playwright initialized");
@@ -82,31 +84,31 @@ class Program
             if (currentUrl.Contains("/Login/", StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine("⚠️ Still on login page - checking for Force Login requirement...");
-                
+
                 // Look for ANY visible button with "Force Login" text
                 var forceLoginButtons = await page.QuerySelectorAllAsync("input[type='submit'][value='Force Login'], button:has-text('Force Login')");
-                
+
                 Console.WriteLine($"🔍 Found {forceLoginButtons.Count} buttons with 'Force Login' text");
-                
+
                 IElementHandle? visibleForceButton = null;
-                
+
                 foreach (var button in forceLoginButtons)
                 {
                     var isVisible = await button.IsVisibleAsync();
                     var buttonId = await button.GetAttributeAsync("id");
                     Console.WriteLine($"🔍 Button #{buttonId} - Visible: {isVisible}");
-                    
+
                     if (isVisible)
                     {
                         visibleForceButton = button;
                         break;
                     }
                 }
-                
+
                 if (visibleForceButton != null)
                 {
                     Console.WriteLine("✅ Found visible Force Login button - proceeding to click");
-                    
+
                     // Take screenshot before force login
                     await page.ScreenshotAsync(new()
                     {
@@ -114,18 +116,18 @@ class Program
                         FullPage = true
                     });
                     Console.WriteLine("📸 Screenshot taken: before-force-login.png");
-                    
+
                     // Click the visible Force Login button
                     Console.WriteLine("🔓 Clicking Force Login button...");
                     await visibleForceButton.ClickAsync();
-                    
+
                     // Wait for force login to complete
                     Console.WriteLine("⏳ Waiting for force login to complete (4 seconds)...");
                     await Task.Delay(4000);
                     await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-                    
+
                     Console.WriteLine("✅ Force Login clicked");
-                    
+
                     // Update current URL
                     currentUrl = page.Url;
                     Console.WriteLine($"📍 Current URL after force login: {currentUrl}");
@@ -133,30 +135,7 @@ class Program
                 else
                 {
                     Console.WriteLine("❌ No visible Force Login button found");
-                    
-                    // Check for error messages on the page
-                    var errorElements = await page.QuerySelectorAllAsync(".error-message, .alert-danger, .bg-danger, .text-danger");
-                    var errorMessages = new List<string>();
-                    
-                    foreach (var errorElement in errorElements)
-                    {
-                        var isErrorVisible = await errorElement.IsVisibleAsync();
-                        if (isErrorVisible)
-                        {
-                            var errorText = await errorElement.InnerTextAsync();
-                            errorMessages.Add(errorText.Trim());
-                            Console.WriteLine($"⚠️ Found error: {errorText.Trim()}");
-                        }
-                    }
-                    
-                    if (errorMessages.Any())
-                    {
-                        throw new Exception($"Login failed with errors: {string.Join(", ", errorMessages)}");
-                    }
-                    else
-                    {
-                        throw new Exception("Login failed: Still on login page with no visible Force Login button");
-                    }
+                    throw new Exception("Login failed: Still on login page with no visible Force Login button");
                 }
             }
             else
@@ -183,32 +162,80 @@ class Program
             Console.WriteLine("✅ Login successful!");
             Console.WriteLine($"✅ Dashboard URL: {currentUrl}");
 
-            // Wait for page to fully load
+            // Wait for dashboard to load
             await Task.Delay(2000);
 
-            // Check for company holiday before recording in-time
-            Console.WriteLine("🗓️ Checking for company holidays...");
-            bool isHoliday = await CheckIfTodayIsHoliday(page);
+            // Click "Load Team Leave Calendar" button
+            Console.WriteLine("📅 Loading Team Leave Calendar...");
+            var loadCalendarButton = await page.QuerySelectorAsync("#ctl00_ctl00_ctl00_ContentPlace_ContentPlace_MainPageContent_btnLoadTeamLeaveCal");
 
-            if (isHoliday)
+            if (loadCalendarButton != null)
             {
-                Console.WriteLine("🎉 Today is a company holiday - skipping 'Record In-Time'");
-                Console.WriteLine($"⏰ Completed at: {DateTime.Now:yyyy-MM-dd HH:mm:ss} UTC");
-                return; // Exit successfully without recording in-time
+                await loadCalendarButton.ClickAsync();
+                Console.WriteLine("✅ Clicked Load button");
+
+                // Wait for calendar to load
+                await Task.Delay(3000);
+                await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            }
+            else
+            {
+                Console.WriteLine("⚠️ Load Team Leave Calendar button not found");
             }
 
-            // Check if "Record In-Time" button is visible
+            // Take screenshot after loading calendar
+            await page.ScreenshotAsync(new()
+            {
+                Path = "after-calendar-load.png",
+                FullPage = true
+            });
+            Console.WriteLine("📸 Screenshot taken: after-calendar-load.png");
+
+            // Set rows to 100
+            Console.WriteLine("🔢 Setting rows to 100...");
+            var rowsDropdown = await page.QuerySelectorAsync("#ctl00_ctl00_ctl00_ContentPlace_ContentPlace_MainPageContent_ewTeamLeaveCal_gv_emp_rpt_ctl08_ddlgv_emp_rptPageSizes");
+
+            if (rowsDropdown != null)
+            {
+                await rowsDropdown.SelectOptionAsync("100");
+                Console.WriteLine("✅ Set rows to 100");
+
+                // Wait for table to reload
+                await Task.Delay(3000);
+                await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            }
+
+            // Take screenshot after setting rows
+            await page.ScreenshotAsync(new()
+            {
+                Path = "after-rows-set.png",
+                FullPage = true
+            });
+            Console.WriteLine("📸 Screenshot taken: after-rows-set.png");
+
+            // Check attendance calendar
+            Console.WriteLine("🗓️ Checking attendance calendar...");
+            bool shouldRecordIn = await CheckAttendanceCalendar(page, employeeCode);
+
+            if (!shouldRecordIn)
+            {
+                Console.WriteLine("⏭️ Skipping 'Record In-Time' based on attendance calendar (holiday, weekly off, or already marked)");
+                Console.WriteLine($"⏰ Completed at: {DateTime.Now:yyyy-MM-dd HH:mm:ss} UTC");
+                return;
+            }
+
+            // Proceed with Record In-Time
             Console.WriteLine("🔍 Checking for 'Record In-Time' button...");
             var recordInButton = await page.QuerySelectorAsync("#btnMarkIn");
-            
+
             if (recordInButton != null)
             {
                 var isRecordInVisible = await recordInButton.IsVisibleAsync();
-                
+
                 if (isRecordInVisible)
                 {
                     Console.WriteLine("🕐 'Record In-Time' button found and visible");
-                    
+
                     // Take screenshot before clicking
                     await page.ScreenshotAsync(new()
                     {
@@ -216,15 +243,15 @@ class Program
                         FullPage = true
                     });
                     Console.WriteLine("📸 Screenshot taken: before-record-in.png");
-                    
+
                     // Click the Record In-Time button
                     await recordInButton.ClickAsync();
                     Console.WriteLine("✅ Clicked 'Record In-Time' button");
-                    
+
                     // Wait for the action to complete
                     await Task.Delay(2000);
                     await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-                    
+
                     // Take screenshot after clicking
                     await page.ScreenshotAsync(new()
                     {
@@ -240,7 +267,7 @@ class Program
             }
             else
             {
-                Console.WriteLine("ℹ️ 'Record In-Time' button not found on page (may have already marked in-time)");
+                Console.WriteLine("ℹ️ 'Record In-Time' button not found on page");
             }
 
             Console.WriteLine($"⏰ Completed at: {DateTime.Now:yyyy-MM-dd HH:mm:ss} UTC");
@@ -249,77 +276,138 @@ class Program
         {
             Console.WriteLine($"❌ Error occurred: {ex.Message}");
             Console.WriteLine($"Stack trace: {ex.StackTrace}");
-            
+
             // Exit with error code
             Environment.Exit(1);
         }
     }
 
-    static async Task<bool> CheckIfTodayIsHoliday(IPage page)
+    static async Task<bool> CheckAttendanceCalendar(IPage page, string employeeCode)
     {
         try
         {
             // Get today's date in IST
             var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
             var todayIST = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, istTimeZone);
-            var todayDateString = todayIST.ToString("dd/MM/yyyy");
-            
-            Console.WriteLine($"📅 Today's date (IST): {todayDateString}");
+            var todayDay = todayIST.Day;
 
-            // Look for the holiday table
-            var holidayTable = await page.QuerySelectorAsync("table.table-striped tbody");
-            
-            if (holidayTable == null)
+            Console.WriteLine($"📅 Today's date (IST): {todayIST:dd/MM/yyyy} - Day: {todayDay}");
+
+            // Find the attendance table
+            var attendanceTable = await page.QuerySelectorAsync("#ctl00_ctl00_ctl00_ContentPlace_ContentPlace_MainPageContent_ewTeamLeaveCal_gv_emp_rpt tbody");
+
+            if (attendanceTable == null)
             {
-                Console.WriteLine("⚠️ Holiday table not found on page");
-                return false;
+                Console.WriteLine("⚠️ Attendance calendar table not found");
+                return true; // Proceed with record in if we can't find the table
             }
 
-            // Get the first row (active holiday)
-            var firstRow = await holidayTable.QuerySelectorAsync("tr.DataRow[data-active='active']");
-            
-            if (firstRow == null)
+            // Find all rows in the table
+            var rows = await attendanceTable.QuerySelectorAllAsync("tr.RowStyle");
+            Console.WriteLine($"🔍 Found {rows.Count} employee rows");
+
+            // Find the row for our employee
+            IElementHandle? employeeRow = null;
+            foreach (var row in rows)
             {
-                Console.WriteLine("ℹ️ No active holiday row found");
-                return false;
+                var nameCell = await row.QuerySelectorAsync("td:first-child span");
+                if (nameCell != null)
+                {
+                    var nameText = await nameCell.GetAttributeAsync("title");
+                    if (nameText != null && nameText.Contains(employeeCode))
+                    {
+                        employeeRow = row;
+                        Console.WriteLine($"✅ Found employee row: {nameText}");
+                        break;
+                    }
+                }
             }
 
-            // Get the date cell (second td)
-            var dateCells = await firstRow.QuerySelectorAllAsync("td");
-            
-            if (dateCells.Count < 2)
+            if (employeeRow == null)
             {
-                Console.WriteLine("⚠️ Holiday row doesn't have enough columns");
-                return false;
+                Console.WriteLine($"⚠️ Employee with code {employeeCode} not found in calendar");
+                return true; // Proceed if we can't find the employee
             }
 
-            var dateCell = dateCells[1];
-            var holidayDateText = await dateCell.InnerTextAsync();
-            holidayDateText = holidayDateText.Trim();
-            
-            Console.WriteLine($"📅 Active holiday date: {holidayDateText}");
-
-            // Get holiday name from first cell
-            var holidayNameCell = dateCells[0];
-            var holidayName = await holidayNameCell.InnerTextAsync();
-            holidayName = holidayName.Trim();
-
-            if (holidayDateText == todayDateString)
+            // Find the column index for today's date
+            var headerRow = await page.QuerySelectorAsync("#ctl00_ctl00_ctl00_ContentPlace_ContentPlace_MainPageContent_ewTeamLeaveCal_gv_emp_rpt thead tr.HeaderStyle");
+            if (headerRow == null)
             {
-                Console.WriteLine($"🎊 Match! Today is a holiday: {holidayName}");
+                Console.WriteLine("⚠️ Calendar header not found");
+                return true;
+            }
+
+            var headerCells = await headerRow.QuerySelectorAllAsync("th");
+            int todayColumnIndex = -1;
+
+            for (int i = 0; i < headerCells.Count; i++)
+            {
+                var headerSpan = await headerCells[i].QuerySelectorAsync("span");
+                if (headerSpan != null)
+                {
+                    var headerText = await headerSpan.InnerTextAsync();
+                    if (int.TryParse(headerText.Trim(), out int dayNumber))
+                    {
+                        if (dayNumber == todayDay)
+                        {
+                            todayColumnIndex = i;
+                            Console.WriteLine($"✅ Found today's column at index {i} (Day {dayNumber})");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (todayColumnIndex == -1)
+            {
+                Console.WriteLine($"⚠️ Today's date column ({todayDay}) not found in calendar");
+                return true; // Proceed if we can't find today's column
+            }
+
+            // Get all cells in the employee row
+            var employeeCells = await employeeRow.QuerySelectorAllAsync("td");
+
+            if (todayColumnIndex >= employeeCells.Count)
+            {
+                Console.WriteLine($"⚠️ Column index {todayColumnIndex} out of range");
+                return true;
+            }
+
+            // Get the cell for today
+            var todayCell = employeeCells[todayColumnIndex];
+            var todayCellSpan = await todayCell.QuerySelectorAsync("span");
+
+            if (todayCellSpan == null)
+            {
+                Console.WriteLine("⚠️ Today's cell span not found");
+                return true;
+            }
+
+            // Get the style attribute and title
+            var style = await todayCellSpan.GetAttributeAsync("style");
+            var title = await todayCellSpan.GetAttributeAsync("title");
+
+            Console.WriteLine($"📊 Today's cell - Style: {style}");
+            Console.WriteLine($"📊 Today's cell - Title: {title}");
+
+            // Check if background color is #B2B2B2 (Future - should record in)
+            if (style != null && style.Contains("background-color:#B2B2B2", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("✅ Cell color is #B2B2B2 (Future) - Should record in-time");
                 return true;
             }
             else
             {
-                Console.WriteLine($"✅ Today is not a holiday (next holiday: {holidayName} on {holidayDateText})");
+                Console.WriteLine($"🚫 Cell color is NOT #B2B2B2 - Status: {title ?? "Unknown"}");
+                Console.WriteLine("⏭️ Skipping record in-time (holiday, weekly off, or already marked)");
                 return false;
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"⚠️ Error checking holiday: {ex.Message}");
-            // If we can't check holidays, assume it's not a holiday and proceed
-            return false;
+            Console.WriteLine($"⚠️ Error checking attendance calendar: {ex.Message}");
+            // If we can't check the calendar, proceed with record in to be safe
+            return true;
         }
     }
 }
