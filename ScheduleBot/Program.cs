@@ -1,4 +1,4 @@
-﻿using Microsoft.Playwright;
+using Microsoft.Playwright;
 
 class Program
 {
@@ -6,8 +6,8 @@ class Program
     {
         try
         {
-            Console.WriteLine("🚀 Starting EazeWork login bot... (Version 2.0 - Force Login Handler)");
-
+            Console.WriteLine("🚀 Starting EazeWork login bot... (Version 2.1 - Force Login Fix)");
+            
             // Read secrets
             var corpUrl = Environment.GetEnvironmentVariable("CORP_URL");
             var username = Environment.GetEnvironmentVariable("LOGIN_USER");
@@ -81,71 +81,62 @@ class Program
             if (currentUrl.Contains("/Login/", StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine("⚠️ Still on login page - checking for Force Login requirement...");
-
-                // Check if Force Login button is visible
-                var forceLoginButton = await page.QuerySelectorAsync("#btnForceLogin");
-
-                if (forceLoginButton != null)
+                
+                // Look for ANY visible button with "Force Login" text
+                var forceLoginButtons = await page.QuerySelectorAllAsync("input[type='submit'][value='Force Login'], button:has-text('Force Login')");
+                
+                Console.WriteLine($"🔍 Found {forceLoginButtons.Count} buttons with 'Force Login' text");
+                
+                IElementHandle? visibleForceButton = null;
+                
+                foreach (var button in forceLoginButtons)
                 {
-                    Console.WriteLine("🔍 Force Login button found in DOM");
-
-                    var isVisible = await forceLoginButton.IsVisibleAsync();
-                    Console.WriteLine($"🔍 Force Login button visible: {isVisible}");
-
+                    var isVisible = await button.IsVisibleAsync();
+                    var buttonId = await button.GetAttributeAsync("id");
+                    Console.WriteLine($"🔍 Button #{buttonId} - Visible: {isVisible}");
+                    
                     if (isVisible)
                     {
-                        Console.WriteLine("✅ Force Login button is visible - proceeding to click");
-
-                        // Take screenshot before force login
-                        await page.ScreenshotAsync(new()
-                        {
-                            Path = "before-force-login.png",
-                            FullPage = true
-                        });
-                        Console.WriteLine("📸 Screenshot taken: before-force-login.png");
-
-                        // Click Force Login button
-                        Console.WriteLine("🔓 Clicking Force Login button...");
-                        await page.ClickAsync("#btnForceLogin");
-
-                        // Wait for force login to complete
-                        Console.WriteLine("⏳ Waiting for force login to complete (4 seconds)...");
-                        await Task.Delay(4000);
-                        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-
-                        Console.WriteLine("✅ Force Login clicked");
-
-                        // Update current URL
-                        currentUrl = page.Url;
-                        Console.WriteLine($"📍 Current URL after force login: {currentUrl}");
+                        visibleForceButton = button;
+                        break;
                     }
-                    else
+                }
+                
+                if (visibleForceButton != null)
+                {
+                    Console.WriteLine("✅ Found visible Force Login button - proceeding to click");
+                    
+                    // Take screenshot before force login
+                    await page.ScreenshotAsync(new()
                     {
-                        Console.WriteLine("❌ Force Login button exists but is NOT visible");
-
-                        // Try to get the style attribute
-                        var style = await forceLoginButton.GetAttributeAsync("style");
-                        Console.WriteLine($"🔍 Button style attribute: {style}");
-
-                        // Check for other error messages
-                        var pageText = await page.TextContentAsync("body");
-                        if (pageText != null)
-                        {
-                            var previewLength = Math.Min(500, pageText.Length);
-                            Console.WriteLine($"📄 Page content preview: {pageText.Substring(0, previewLength)}");
-                        }
-
-                        throw new Exception("Login failed: Force Login button not visible");
-                    }
+                        Path = "before-force-login.png",
+                        FullPage = true
+                    });
+                    Console.WriteLine("📸 Screenshot taken: before-force-login.png");
+                    
+                    // Click the visible Force Login button
+                    Console.WriteLine("🔓 Clicking Force Login button...");
+                    await visibleForceButton.ClickAsync();
+                    
+                    // Wait for force login to complete
+                    Console.WriteLine("⏳ Waiting for force login to complete (4 seconds)...");
+                    await Task.Delay(4000);
+                    await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                    
+                    Console.WriteLine("✅ Force Login clicked");
+                    
+                    // Update current URL
+                    currentUrl = page.Url;
+                    Console.WriteLine($"📍 Current URL after force login: {currentUrl}");
                 }
                 else
                 {
-                    Console.WriteLine("❌ No Force Login button found in DOM");
-
+                    Console.WriteLine("❌ No visible Force Login button found");
+                    
                     // Check for error messages on the page
                     var errorElements = await page.QuerySelectorAllAsync(".error-message, .alert-danger, .bg-danger, .text-danger");
                     var errorMessages = new List<string>();
-
+                    
                     foreach (var errorElement in errorElements)
                     {
                         var isErrorVisible = await errorElement.IsVisibleAsync();
@@ -156,14 +147,14 @@ class Program
                             Console.WriteLine($"⚠️ Found error: {errorText.Trim()}");
                         }
                     }
-
+                    
                     if (errorMessages.Any())
                     {
                         throw new Exception($"Login failed with errors: {string.Join(", ", errorMessages)}");
                     }
                     else
                     {
-                        throw new Exception("Login failed: Still on login page with no Force Login option or error messages");
+                        throw new Exception("Login failed: Still on login page with no visible Force Login button");
                     }
                 }
             }
@@ -197,15 +188,15 @@ class Program
             // Check if "Record In-Time" button is visible
             Console.WriteLine("🔍 Checking for 'Record In-Time' button...");
             var recordInButton = await page.QuerySelectorAsync("#btnMarkIn");
-
+            
             if (recordInButton != null)
             {
                 var isRecordInVisible = await recordInButton.IsVisibleAsync();
-
+                
                 if (isRecordInVisible)
                 {
                     Console.WriteLine("🕐 'Record In-Time' button found and visible");
-
+                    
                     // Take screenshot before clicking
                     await page.ScreenshotAsync(new()
                     {
@@ -213,15 +204,15 @@ class Program
                         FullPage = true
                     });
                     Console.WriteLine("📸 Screenshot taken: before-record-in.png");
-
+                    
                     // Click the Record In-Time button
                     await recordInButton.ClickAsync();
                     Console.WriteLine("✅ Clicked 'Record In-Time' button");
-
+                    
                     // Wait for the action to complete
                     await Task.Delay(2000);
                     await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-
+                    
                     // Take screenshot after clicking
                     await page.ScreenshotAsync(new()
                     {
@@ -246,7 +237,7 @@ class Program
         {
             Console.WriteLine($"❌ Error occurred: {ex.Message}");
             Console.WriteLine($"Stack trace: {ex.StackTrace}");
-
+            
             // Exit with error code
             Environment.Exit(1);
         }
