@@ -2,7 +2,7 @@ name: EazeWork Scheduled Login
 
 on:
   schedule:
-    - cron: '0 2 * * *'   # UTC
+    - cron: '0 2 * * *'
   workflow_dispatch:
 
 jobs:
@@ -10,8 +10,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
@@ -26,7 +25,9 @@ jobs:
         run: dotnet build ScheduleBot/ScheduleBot.csproj --configuration Release
 
       - name: Install Playwright browsers
-        run: dotnet playwright install --project ScheduleBot/ScheduleBot.csproj
+        run: |
+          dotnet tool install --global Microsoft.Playwright.CLI
+          dotnet playwright install --project ScheduleBot/ScheduleBot.csproj
 
       - name: Run Playwright login
         env:
