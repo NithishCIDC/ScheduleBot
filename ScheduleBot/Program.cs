@@ -103,7 +103,7 @@ class Program
             var currentUrl = page.Url;
             Console.WriteLine($"📍 Current URL: {currentUrl}");
 
-            // Take final screenshot
+            // Take screenshot after login
             await page.ScreenshotAsync(new()
             {
                 Path = "after-login.png",
@@ -134,6 +134,54 @@ class Program
             {
                 Console.WriteLine("✅ Login successful!");
                 Console.WriteLine($"✅ Dashboard URL: {currentUrl}");
+            }
+
+            // Wait a bit for the page to fully load
+            await Task.Delay(2000);
+
+            // Check if "Record In-Time" button is visible
+            var recordInButton = await page.QuerySelectorAsync("#btnMarkIn");
+
+            if (recordInButton != null)
+            {
+                var isRecordInVisible = await recordInButton.IsVisibleAsync();
+
+                if (isRecordInVisible)
+                {
+                    Console.WriteLine("🕐 'Record In-Time' button found and visible");
+
+                    // Take screenshot before clicking
+                    await page.ScreenshotAsync(new()
+                    {
+                        Path = "before-record-in.png",
+                        FullPage = true
+                    });
+                    Console.WriteLine("📸 Screenshot taken: before-record-in.png");
+
+                    // Click the Record In-Time button
+                    await recordInButton.ClickAsync();
+                    Console.WriteLine("✅ Clicked 'Record In-Time' button");
+
+                    // Wait for the action to complete
+                    await Task.Delay(2000);
+                    await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+
+                    // Take screenshot after clicking
+                    await page.ScreenshotAsync(new()
+                    {
+                        Path = "after-record-in.png",
+                        FullPage = true
+                    });
+                    Console.WriteLine("📸 Screenshot taken: after-record-in.png");
+                }
+                else
+                {
+                    Console.WriteLine("ℹ️ 'Record In-Time' button exists but is not visible (already marked in or not needed)");
+                }
+            }
+            else
+            {
+                Console.WriteLine("ℹ️ 'Record In-Time' button not found on page (may have already marked in-time)");
             }
 
             Console.WriteLine($"⏰ Completed at: {DateTime.Now:yyyy-MM-dd HH:mm:ss} UTC");
