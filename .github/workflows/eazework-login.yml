@@ -1,8 +1,8 @@
 name: EazeWork Scheduled Login
 on:
   schedule:
-    # Runs at 4:20 AM UTC (9:50 AM IST)
-    - cron: '20 4 * * *'
+    # Runs at 4:20 AM UTC (9:50 AM IST) Monday-Friday
+    - cron: '20 4 * * 1-5'
   workflow_dispatch:
 jobs:
   run-login:
