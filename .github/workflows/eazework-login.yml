@@ -32,6 +32,7 @@ jobs:
           CORP_URL: ${{ secrets.CORP_URL }}
           LOGIN_USER: ${{ secrets.LOGIN_USER }}
           LOGIN_PASS: ${{ secrets.LOGIN_PASS }}
+          EMPLOYEE_CODE: ${{ secrets.EMPLOYEE_CODE }}
         run: dotnet run --project ScheduleBot/ScheduleBot.csproj --configuration Release
       - name: Upload screenshots
         if: always()
