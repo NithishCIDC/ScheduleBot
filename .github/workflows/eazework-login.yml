@@ -27,3 +27,10 @@ jobs:
           LOGIN_USER: ${{ secrets.LOGIN_USER }}
           LOGIN_PASS: ${{ secrets.LOGIN_PASS }}
         run: dotnet run --project ScheduleBot/ScheduleBot.csproj --configuration Release
+      - name: Upload screenshots
+        if: always()  # Run even if previous step fails
+        uses: actions/upload-artifact@v4
+        with:
+          name: login-screenshots-${{ github.run_number }}
+          path: '*.png'
+          retention-days: 7
