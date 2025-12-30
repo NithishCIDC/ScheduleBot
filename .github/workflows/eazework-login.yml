@@ -27,7 +27,7 @@ jobs:
       - name: Install Playwright browsers
         run: |
           dotnet tool install --global Microsoft.Playwright.CLI
-          dotnet playwright install --project ScheduleBot/ScheduleBot.csproj
+          playwright install
 
       - name: Run Playwright login
         env:
