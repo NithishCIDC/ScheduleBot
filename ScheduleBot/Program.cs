@@ -436,20 +436,20 @@ class Program
             // Get the style attribute and title
             var style = await todayCellSpan.GetAttributeAsync("style");
             var title = await todayCellSpan.GetAttributeAsync("title");
-
+            
             Console.WriteLine($"📊 Today's cell - Style: {style}");
             Console.WriteLine($"📊 Today's cell - Title: {title}");
-
-            // Check if background color is #C74C4E (Absent - should record in)
-            if (style != null && style.Contains("background-color:#C74C4E", StringComparison.OrdinalIgnoreCase))
+            
+            // Check if title is "Absent" or "Future" (should record in)
+            if (title != null && title.Equals("Absent", StringComparison.OrdinalIgnoreCase))
             {
-                Console.WriteLine("✅ Cell color is #C74C4E (Future) - Should record in-time");
+                Console.WriteLine($"✅ Cell status is '{title}' - Should record in-time");
                 return true;
             }
             else
             {
-                Console.WriteLine($"🚫 Cell color is NOT #C74C4E - Status: {title ?? "Unknown"}");
-                Console.WriteLine("⏭️ Skipping record in-time (holiday, weekly off, or already marked)");
+                Console.WriteLine($"🚫 Cell status is '{title ?? "Unknown"}' - Skipping record in-time");
+                Console.WriteLine("⏭️ Status indicates: holiday, weekly off, or already marked present");
                 return false;
             }
         }
