@@ -440,15 +440,15 @@ class Program
             Console.WriteLine($"📊 Today's cell - Style: {style}");
             Console.WriteLine($"📊 Today's cell - Title: {title}");
 
-            // Check if background color is #B2B2B2 (Future - should record in)
-            if (style != null && style.Contains("background-color:#B2B2B2", StringComparison.OrdinalIgnoreCase))
+            // Check if background color is #C74C4E (Absent - should record in)
+            if (style != null && style.Contains("background-color:#C74C4E", StringComparison.OrdinalIgnoreCase))
             {
-                Console.WriteLine("✅ Cell color is #B2B2B2 (Future) - Should record in-time");
+                Console.WriteLine("✅ Cell color is #C74C4E (Future) - Should record in-time");
                 return true;
             }
             else
             {
-                Console.WriteLine($"🚫 Cell color is NOT #B2B2B2 - Status: {title ?? "Unknown"}");
+                Console.WriteLine($"🚫 Cell color is NOT #C74C4E - Status: {title ?? "Unknown"}");
                 Console.WriteLine("⏭️ Skipping record in-time (holiday, weekly off, or already marked)");
                 return false;
             }
