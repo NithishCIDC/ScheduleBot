@@ -2,8 +2,11 @@ name: Auto Delete Old Workflow Runs
 
 on:
   schedule:
-    - cron: '0 3 * * *' # runs daily at 3 AM
+    - cron: '0 3 * * *'
   workflow_dispatch:
+
+permissions:
+  actions: write   # ✅ REQUIRED
 
 jobs:
   cleanup:
@@ -16,19 +19,26 @@ jobs:
             const days = 7;
             const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-            const runs = await github.rest.actions.listWorkflowRunsForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              per_page: 100,
-            });
+            let page = 1;
+            while (true) {
+              const runs = await github.rest.actions.listWorkflowRunsForRepo({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: 100,
+                page
+              });
 
-            for (const run of runs.data.workflow_runs) {
-              if (new Date(run.created_at) < cutoff) {
-                console.log(`Deleting run ${run.id}`);
-                await github.rest.actions.deleteWorkflowRun({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  run_id: run.id,
-                });
+              if (runs.data.workflow_runs.length === 0) break;
+
+              for (const run of runs.data.workflow_runs) {
+                if (new Date(run.created_at) < cutoff) {
+                  await github.rest.actions.deleteWorkflowRun({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    run_id: run.id,
+                  });
+                }
               }
+
+              page++;
             }
